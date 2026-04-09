@@ -6,6 +6,9 @@ public final class PetHostingView: NSHostingView<AnyView> {
     public let spriteSize: Int = 32
     public let displaySize: CGFloat = 320
 
+    private var mouseDownLocation: NSPoint = .zero
+    private var isDragging = false
+
     public func isHitOnSprite(_ point: NSPoint) -> Bool {
         guard !alphaMap.isEmpty else { return true }
         let scale = CGFloat(spriteSize) / displaySize
@@ -20,8 +23,54 @@ public final class PetHostingView: NSHostingView<AnyView> {
         return super.hitTest(point)
     }
 
+    // MARK: - Mouse handling (drag vs click)
+
+    public override func mouseDown(with event: NSEvent) {
+        mouseDownLocation = event.locationInWindow
+        isDragging = false
+    }
+
+    public override func mouseDragged(with event: NSEvent) {
+        let loc = event.locationInWindow
+        let dx = abs(loc.x - mouseDownLocation.x)
+        let dy = abs(loc.y - mouseDownLocation.y)
+        if dx > 1 || dy > 1 {
+            isDragging = true
+            window?.orderFrontRegardless()
+            window?.performDrag(with: event)
+        }
+    }
+
+    public override func mouseUp(with event: NSEvent) {
+        guard !isDragging else { return }
+        // Forward as tap to SwiftUI
+        let down = NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: mouseDownLocation,
+            modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window?.windowNumber ?? 0,
+            context: nil,
+            eventNumber: 0,
+            clickCount: 1,
+            pressure: 1
+        )!
+        super.mouseDown(with: down)
+        super.mouseUp(with: event)
+    }
+
+    // Right click — show quit menu
+    public override func rightMouseDown(with event: NSEvent) {
+        NSApp.activate(ignoringOtherApps: true)
+        let menu = NSMenu()
+        let quit = NSMenuItem(title: "退出桌宠", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        quit.target = NSApp
+        menu.addItem(quit)
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+
     public func receiveClick(locationInWindow: NSPoint) {
-        let syntheticDown = NSEvent.mouseEvent(
+        let down = NSEvent.mouseEvent(
             with: .leftMouseDown,
             location: locationInWindow,
             modifierFlags: [],
@@ -32,7 +81,7 @@ public final class PetHostingView: NSHostingView<AnyView> {
             clickCount: 1,
             pressure: 1
         )!
-        let syntheticUp = NSEvent.mouseEvent(
+        let up = NSEvent.mouseEvent(
             with: .leftMouseUp,
             location: locationInWindow,
             modifierFlags: [],
@@ -43,8 +92,8 @@ public final class PetHostingView: NSHostingView<AnyView> {
             clickCount: 1,
             pressure: 0
         )!
-        super.mouseDown(with: syntheticDown)
-        super.mouseUp(with: syntheticUp)
+        super.mouseDown(with: down)
+        super.mouseUp(with: up)
     }
 }
 
@@ -64,8 +113,10 @@ public final class PetWindow: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
+        // Accept mouse events without becoming key
+        acceptsMouseMovedEvents = true
     }
 
-    public override var canBecomeKey: Bool { false }
+    public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
 }
