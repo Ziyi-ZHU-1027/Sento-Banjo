@@ -5,10 +5,10 @@ public final class PetHostingView: NSHostingView<AnyView> {
     public var alphaMap: [[Bool]] = []
     public let spriteSize: Int = 32
     public let displaySize: CGFloat = 320
+    public var onDragStateChanged: ((Bool) -> Void)?
 
     private var mouseDownLocation: NSPoint = .zero
     private var isDragging = false
-    public var onDragStateChanged: ((Bool) -> Void)?
 
     public func isHitOnSprite(_ point: NSPoint) -> Bool {
         guard !alphaMap.isEmpty else { return false }
@@ -19,12 +19,11 @@ public final class PetHostingView: NSHostingView<AnyView> {
         return alphaMap[px][py]
     }
 
+    // Only accept events on non-transparent pixels
     public override func hitTest(_ point: NSPoint) -> NSView? {
         guard isHitOnSprite(point) else { return nil }
         return super.hitTest(point)
     }
-
-    // MARK: - Mouse handling (drag vs click)
 
     public override func mouseDown(with event: NSEvent) {
         mouseDownLocation = event.locationInWindow
@@ -39,34 +38,29 @@ public final class PetHostingView: NSHostingView<AnyView> {
             if !isDragging {
                 isDragging = true
                 onDragStateChanged?(true)
+                window?.orderFrontRegardless()
             }
-            window?.orderFrontRegardless()
             window?.performDrag(with: event)
         }
     }
 
     public override func mouseUp(with event: NSEvent) {
         if isDragging {
+            isDragging = false
             onDragStateChanged?(false)
+            return
         }
-        guard !isDragging else { isDragging = false; return }
-        guard let windowNumber = window?.windowNumber, windowNumber != 0 else { return }
+        // Tap — forward to SwiftUI
+        guard let wn = window?.windowNumber, wn != 0 else { return }
         guard let down = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: mouseDownLocation,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: windowNumber,
-            context: nil,
-            eventNumber: 0,
-            clickCount: 1,
-            pressure: 1
+            with: .leftMouseDown, location: mouseDownLocation,
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: wn, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
         ) else { return }
         super.mouseDown(with: down)
         super.mouseUp(with: event)
     }
 
-    // Right click — show quit menu
     public override func rightMouseDown(with event: NSEvent) {
         NSApp.activate(ignoringOtherApps: true)
         let menu = NSMenu()
@@ -77,27 +71,15 @@ public final class PetHostingView: NSHostingView<AnyView> {
     }
 
     public func receiveClick(locationInWindow: NSPoint) {
-        guard let windowNumber = window?.windowNumber, windowNumber != 0 else { return }
+        guard let wn = window?.windowNumber, wn != 0 else { return }
         guard let down = NSEvent.mouseEvent(
-            with: .leftMouseDown,
-            location: locationInWindow,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: windowNumber,
-            context: nil,
-            eventNumber: 0,
-            clickCount: 1,
-            pressure: 1
+            with: .leftMouseDown, location: locationInWindow,
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: wn, context: nil, eventNumber: 0, clickCount: 1, pressure: 1
         ), let up = NSEvent.mouseEvent(
-            with: .leftMouseUp,
-            location: locationInWindow,
-            modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: windowNumber,
-            context: nil,
-            eventNumber: 0,
-            clickCount: 1,
-            pressure: 0
+            with: .leftMouseUp, location: locationInWindow,
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: wn, context: nil, eventNumber: 0, clickCount: 1, pressure: 0
         ) else { return }
         super.mouseDown(with: down)
         super.mouseUp(with: up)
@@ -120,10 +102,22 @@ public final class PetWindow: NSPanel {
         hasShadow = false
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
-        // Accept mouse events without becoming key
-        acceptsMouseMovedEvents = true
+        // Allow clicks to pass through when hitTest returns nil
+        ignoresMouseEvents = false
     }
 
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
+
+    // If hitTest returns nil (transparent area), pass event to next window
+    public override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            let pt = contentView?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+            if contentView?.hitTest(pt) == nil {
+                // Transparent pixel — let system pass event through
+                return
+            }
+        }
+        super.sendEvent(event)
+    }
 }

@@ -1,7 +1,7 @@
 import AppKit
 
-/// Routes clicks to the correct pet when windows overlap.
-/// Drag and right-click are handled directly by PetHostingView.
+/// Only used when two pet windows overlap — routes clicks to the correct sprite.
+/// Drag and right-click are handled entirely by PetHostingView directly.
 @MainActor
 public final class GlobalMouseRouter {
     public struct PetEntry {
@@ -13,6 +13,7 @@ public final class GlobalMouseRouter {
     private var globalMonitor: Any?
     private var mouseDownScreenPt: NSPoint = .zero
     private var pendingEntry: PetEntry?
+    private var movedDuringPress = false
 
     public init() {}
 
@@ -22,7 +23,7 @@ public final class GlobalMouseRouter {
 
     public func start() {
         globalMonitor = NSEvent.addGlobalMonitorForEvents(
-            matching: [.leftMouseDown, .leftMouseUp]
+            matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
         ) { [weak self] event in
             Task { @MainActor [weak self] in self?.handle(event) }
         }
@@ -31,18 +32,19 @@ public final class GlobalMouseRouter {
     private func handle(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown:
+            mouseDownScreenPt = event.locationInScreen
+            movedDuringPress = false
+            pendingEntry = entry(at: mouseDownScreenPt)
+
+        case .leftMouseDragged:
             let pt = event.locationInScreen
-            mouseDownScreenPt = pt
-            pendingEntry = entry(at: pt)
+            if abs(pt.x - mouseDownScreenPt.x) > 2 || abs(pt.y - mouseDownScreenPt.y) > 2 {
+                movedDuringPress = true
+            }
 
         case .leftMouseUp:
-            guard let entry = pendingEntry else { return }
-            pendingEntry = nil
-            // Only forward click if mouse didn't move much (not a drag)
-            let pt = event.locationInScreen
-            let dx = abs(pt.x - mouseDownScreenPt.x)
-            let dy = abs(pt.y - mouseDownScreenPt.y)
-            guard dx < 4, dy < 4 else { return }
+            defer { pendingEntry = nil }
+            guard let entry = pendingEntry, !movedDuringPress else { return }
             let windowPt = entry.window.convertPoint(fromScreen: mouseDownScreenPt)
             entry.hostingView.receiveClick(locationInWindow: windowPt)
 

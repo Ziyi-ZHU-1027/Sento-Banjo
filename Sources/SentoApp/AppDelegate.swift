@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if dist < 10 {
                 togetherState = .together
                 togetherTick = 0
-            } else if peerIsDragging {
+            } else if dist > 100 && !selfIsDragging {
                 togetherState = .chasing
                 chaseTick = 0
             }
@@ -73,24 +73,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             togetherTick += 1
-            // Cycle every 4 ticks (~0.4s): Banjo jumps → Sento jumps → both hearts
-            // Sento handles: jump on cycle 1, hearts on cycle 2
             if togetherTick % 4 == 0 {
                 let cycle = (togetherTick / 4) % 3
                 switch cycle {
-                case 1: controller.animator.triggerProximityJump()   // Sento jumps
-                case 2: controller.animator.triggerProximityHearts() // both hearts (Banjo does same)
+                case 1: controller.animator.triggerProximityJump()
+                case 2: controller.animator.triggerProximityHearts()
                 default: break
                 }
             }
 
         case .chasing:
+            // If I'm being dragged, stop chasing
+            if selfIsDragging {
+                togetherState = .apart
+                return
+            }
             if dist < 10 {
                 togetherState = .together
                 togetherTick = 0
                 return
             }
-            if !peerIsDragging {
+            if dist < 100 {
                 togetherState = .apart
                 return
             }
