@@ -8,9 +8,10 @@ public final class PetHostingView: NSHostingView<AnyView> {
 
     private var mouseDownLocation: NSPoint = .zero
     private var isDragging = false
+    public var onDragStateChanged: ((Bool) -> Void)?
 
     public func isHitOnSprite(_ point: NSPoint) -> Bool {
-        guard !alphaMap.isEmpty else { return true }
+        guard !alphaMap.isEmpty else { return false }
         let scale = CGFloat(spriteSize) / displaySize
         let px = Int(point.x * scale)
         let py = spriteSize - 1 - Int(point.y * scale)
@@ -35,26 +36,32 @@ public final class PetHostingView: NSHostingView<AnyView> {
         let dx = abs(loc.x - mouseDownLocation.x)
         let dy = abs(loc.y - mouseDownLocation.y)
         if dx > 1 || dy > 1 {
-            isDragging = true
+            if !isDragging {
+                isDragging = true
+                onDragStateChanged?(true)
+            }
             window?.orderFrontRegardless()
             window?.performDrag(with: event)
         }
     }
 
     public override func mouseUp(with event: NSEvent) {
-        guard !isDragging else { return }
-        // Forward as tap to SwiftUI
-        let down = NSEvent.mouseEvent(
+        if isDragging {
+            onDragStateChanged?(false)
+        }
+        guard !isDragging else { isDragging = false; return }
+        guard let windowNumber = window?.windowNumber, windowNumber != 0 else { return }
+        guard let down = NSEvent.mouseEvent(
             with: .leftMouseDown,
             location: mouseDownLocation,
             modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window?.windowNumber ?? 0,
+            windowNumber: windowNumber,
             context: nil,
             eventNumber: 0,
             clickCount: 1,
             pressure: 1
-        )!
+        ) else { return }
         super.mouseDown(with: down)
         super.mouseUp(with: event)
     }
@@ -70,28 +77,28 @@ public final class PetHostingView: NSHostingView<AnyView> {
     }
 
     public func receiveClick(locationInWindow: NSPoint) {
-        let down = NSEvent.mouseEvent(
+        guard let windowNumber = window?.windowNumber, windowNumber != 0 else { return }
+        guard let down = NSEvent.mouseEvent(
             with: .leftMouseDown,
             location: locationInWindow,
             modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window?.windowNumber ?? 0,
+            windowNumber: windowNumber,
             context: nil,
             eventNumber: 0,
             clickCount: 1,
             pressure: 1
-        )!
-        let up = NSEvent.mouseEvent(
+        ), let up = NSEvent.mouseEvent(
             with: .leftMouseUp,
             location: locationInWindow,
             modifierFlags: [],
             timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window?.windowNumber ?? 0,
+            windowNumber: windowNumber,
             context: nil,
             eventNumber: 0,
             clickCount: 1,
             pressure: 0
-        )!
+        ) else { return }
         super.mouseDown(with: down)
         super.mouseUp(with: up)
     }
