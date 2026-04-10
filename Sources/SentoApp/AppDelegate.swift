@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if dist < 10 {
                 togetherState = .together
                 togetherTick = 0
-            } else if dist > 100 && !selfIsDragging {
+            } else if dist > 30 && !selfIsDragging {
                 togetherState = .chasing
                 chaseTick = 0
             }
@@ -93,18 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 togetherTick = 0
                 return
             }
-            if dist < 100 {
+            if dist < 30 {
                 togetherState = .apart
                 return
             }
             chaseTick += 1
             if chaseTick % 3 == 0 {
                 let dx = peerPos.x - myCenter.x
+                let dy = peerPos.y - myCenter.y
                 let hopDist = min(20.0, dist * 0.4)
-                let dir: CGFloat = dx > 0 ? 1 : -1
+                let angle = atan2(dy, dx)
                 controller.window.setFrameOrigin(NSPoint(
-                    x: controller.window.frame.origin.x + dir * hopDist,
-                    y: controller.window.frame.origin.y
+                    x: controller.window.frame.origin.x + cos(angle) * hopDist,
+                    y: controller.window.frame.origin.y + sin(angle) * hopDist
                 ))
                 controller.animator.triggerProximityJump()
             }
